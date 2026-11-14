@@ -1,8 +1,8 @@
-# 🗿 CHUD JS - Facial Analysis Engine
+# 🗿 Facet - Facial Analysis Engine
 ## *Remastered in JavaScript for 0 lag and more accurate realtime results.*
 **Advanced AI-powered facial geometry analysis with a modern Web Interface.**
 
-CHUD JS utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in real-time. It calculates complex geometric ratios—such as Canthal Tilt, FWHR, and Midface compactness—to provide an objective analysis of facial aesthetics directly in your browser at [chudjs.vercel.app](https://chudjs.vercel.app).
+Facet utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in real-time. It calculates complex geometric ratios—such as Canthal Tilt, FWHR, and Midface compactness—to provide an objective analysis of facial aesthetics directly in your browser at [chudjs.vercel.app](https://chudjs.vercel.app).
 
 > **Note:** This tool is for educational and entertainment purposes only.
 ---
