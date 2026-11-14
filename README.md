@@ -7,11 +7,11 @@ Facet utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in r
 > **Note:** This tool is for educational and entertainment purposes only.
 ---
 
-* [Installation](https://www.google.com/search?q=%23-installation)
-* [Usage](https://www.google.com/search?q=%23-usage)
-* [Metrics Explained](https://www.google.com/search?q=%23-metrics-explained)
-* [Troubleshooting](https://www.google.com/search?q=%23-troubleshooting)
-* [Authors](https://www.google.com/search?q=%23-authors)
+* [Installation](#-installation)
+* [Usage](#-usage)
+* [Metrics Explained](#-metrics-explained)
+* [Troubleshooting](#-troubleshooting)
+* [Authors](#-authors)
 
 ---
 
@@ -35,7 +35,7 @@ Facet utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in r
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=Jv91GEhY3nk">
-    <img src="https://img.youtube.com/vi/Jv91GEhY3nk/0.jpg" alt="CHUD JS Facial Analysis Demo" width="100%">
+    <img src="https://img.youtube.com/vi/Jv91GEhY3nk/0.jpg" alt="Facet Facial Analysis Demo" width="100%">
   </a>
   <br>
   <em>Click to watch the real-time neural mapping and aesthetic ratio analysis.</em>
@@ -54,8 +54,8 @@ Facet utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in r
 
 1. **Clone the repository**
 ```bash
-git clone https://github.com/JaydenChan2/chud-js.git
-cd chud-js
+git clone https://github.com/AdwaitGadigone/Facet.git
+cd Facet
 
 ```
 
@@ -118,7 +118,6 @@ Open your browser and navigate to:
 ## 👥 Authors
 
 * **Jayden Chan**
-* **Jayanth Vasupilli**
 * **Adwait Gadigone**
 * **Hasan Naqvi**
 
