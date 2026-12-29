@@ -14,9 +14,6 @@ export const REFERENCE_STATS = {
 
 // 1. Canthal Tilt: Measures the upward or downward slant of your eyes
 export function calculateCanthalTilt(landmarks, w, h) {
-    // First, subtract the tilt of the head itself so we don't get fake results if they lean!
-    const faceRotation = normalizeFaceRotation(landmarks, w, h);
-    
     // Get the inner and outer corners of both eyes
     const lInner = getPixelCoords(landmarks, 133, w, h);
     const lOuter = getPixelCoords(landmarks, 33, w, h);
@@ -24,12 +21,13 @@ export function calculateCanthalTilt(landmarks, w, h) {
     const rOuter = getPixelCoords(landmarks, 263, w, h);
     
     // Calculate the physical slant angle of the left eye and the right eye
-    const lAngle = (Math.atan2(lInner[1] - lOuter[1], lOuter[0] - lInner[0]) * 180) / Math.PI;
-    const rAngle = (Math.atan2(rInner[1] - rOuter[1], rOuter[0] - rInner[0]) * 180) / Math.PI;
+    // Math.abs because the two eyes point in opposite directions
+    const lAngle = (Math.atan2(lInner[1] - lOuter[1], Math.abs(lOuter[0] - lInner[0])) * 180) / Math.PI;
+    const rAngle = (Math.atan2(rInner[1] - rOuter[1], Math.abs(rOuter[0] - rInner[0])) * 180) / Math.PI;
     
-    // Find the average tilt of both eyes, and subtract the head rotation
+    // Leaning your head raises one eye and lowers the other, so averaging them cancels it out!
     const avgTilt = (lAngle + rAngle) / 2;
-    return Number((avgTilt - faceRotation).toFixed(2));
+    return Number(avgTilt.toFixed(2));
 }
 
 // 2. FWHR (Facial Width to Height Ratio): How broad the face is compared to its height
@@ -100,7 +98,7 @@ export function calculateFacialSymmetry(landmarks, w, h) {
     return Number((mean * 100).toFixed(1));
 }
 
-// 5. Golden Ratio (1.618): The "divine proportion" found in nature and art
+// 5. Golden Ratio: Checks if the middle and lower parts of the face are the same height
 export function calculateGoldenRatio(landmarks, w, h) {
     const p1 = getPixelCoords(landmarks, 168, w, h); // Forehead
     const p2 = getPixelCoords(landmarks, 2, w, h); // Nose bridge
@@ -111,7 +109,7 @@ export function calculateGoldenRatio(landmarks, w, h) {
     
     if (lowerFace === 0) return 0;
     const ratio = midFace / lowerFace;
-    const deviation = Math.abs(1.0 - ratio); // How far it is from the perfect ratio
+    const deviation = Math.abs(1.0 - ratio); // How far it is from a perfect 1 to 1 match
     
     return Number((Math.max(0, 100 * (1 - deviation))).toFixed(1));
 }
@@ -167,5 +165,6 @@ export function calculatePercentile(metric, value) {
     // Use the error function to map that deviation onto a 1-100 percentage
     const percentile = ((1.0 + erf(zScore / Math.sqrt(2.0))) / 2.0) * 100;
     
-    return Math.round(percentile);
+    // Keep it between 1 and 99, since nobody is in the 0th or 100th percentile
+    return Math.min(99, Math.max(1, Math.round(percentile)));
 }

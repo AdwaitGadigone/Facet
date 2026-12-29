@@ -161,6 +161,13 @@ function getMedian(arr) {
     return s[Math.floor(s.length/2)];
 }
 
+// Helper function to add the right ending to a number (1st, 2nd, 3rd, 11th)
+function getOrdinal(n) {
+    if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
+    const endings = { 1: 'st', 2: 'nd', 3: 'rd' };
+    return n + (endings[n % 10] || 'th');
+}
+
 // Updates the HTML text and progress bars on the right side of the screen
 function updateUI(metrics, warnings) {
     const container = document.getElementById('metrics-container');
@@ -195,8 +202,9 @@ function updateUI(metrics, warnings) {
             btn.classList.remove('active');
             overlay.style.display = 'none';
             
-            // Average all the frames together to get the most accurate, jitter-free results!
-            finalResults = {
+            // Take the middle value of all the frames to get the most accurate, jitter-free results!
+            // If no face was seen the whole time, don't lock in a bunch of zeros
+            finalResults = scanBuffer.fwhr.length === 0 ? null : {
                 canthal_tilt: getMedian(scanBuffer.canthal_tilt),
                 fwhr: getMedian(scanBuffer.fwhr),
                 midface_ratio: getMedian(scanBuffer.midface_ratio),
@@ -253,7 +261,7 @@ function updateUI(metrics, warnings) {
         const val = parseFloat(valstr);
         const rating = getRating(field.key, val); // Convert score into text ("HUNTER", "BROAD", etc)
         const percentileNum = calculatePercentile(field.key, val); // Convert score into Top 10%, etc
-        const percentileStr = `You're in the ${percentileNum}th percentile`;
+        const percentileStr = `You're in the ${getOrdinal(percentileNum)} percentile`;
 
         // Add the physical HTML card for this trait
         html += `

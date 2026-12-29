@@ -1,123 +1,44 @@
-# 🗿 Facet - Facial Analysis Engine
-## *Remastered in JavaScript for 0 lag and more accurate realtime results.*
-**Advanced AI-powered facial geometry analysis with a modern Web Interface.**
+# Facet
 
-Facet utilizes **MediaPipe Face Mesh** to map 468 distinct facial landmarks in real-time. It calculates complex geometric ratios—such as Canthal Tilt, FWHR, and Midface compactness—to provide an objective analysis of facial aesthetics directly in your browser at [chudjs.vercel.app](https://chudjs.vercel.app).
+Look into your webcam and Facet maps 468 points on your face in real time, right in your browser.
 
-> **Note:** This tool is for educational and entertainment purposes only.
----
+**[Try it live](https://chudjs.vercel.app)** · **[Watch the demo](https://www.youtube.com/watch?v=Jv91GEhY3nk)**
 
-* [Installation](#-installation)
-* [Usage](#-usage)
-* [Metrics Explained](#-metrics-explained)
-* [Troubleshooting](#-troubleshooting)
-* [Authors](#-authors)
+[![Watch the Facet demo on YouTube](https://img.youtube.com/vi/Jv91GEhY3nk/0.jpg)](https://www.youtube.com/watch?v=Jv91GEhY3nk)
 
----
+> Made for learning and for fun. Don't read too much into the numbers.
 
-## ✨ Features
+## What it does
 
-* **Real-Time Computer Vision:** High-fidelity tracking of facial landmarks using Google's MediaPipe.
-* **Glassmorphism Dashboard:** A clean, dark-mode web interface built for clarity and aesthetics.
-* **Live Visual Overlays:** Dynamic drawing of measurement lines on the video feed to visualize exactly what is being calculated.
-* **10-Second Scan Mode:** Algorithms average data over a 10-second window to eliminate noise and jitter, providing a "Locked" final score.
+- **Live face tracking** with Google's MediaPipe Face Mesh, with the measurements drawn right on the video
+- **10 second scan** that uses many frames, so one shaky frame can't throw off your result
+- **Runs on your computer.** There's no server, so your video never gets uploaded
 
-# **Comprehensive Metrics:**
-* 👁️ **Canthal Tilt:** Exact eye angle calculation.
-* 📐 **FWHR:** Facial Width-to-Height Ratio.
-* 📏 **Midface Ratio:** Compactness analysis.
-* ⚖️ **Symmetry:** Bilateral comparison score.
-* ✨ **Golden Ratio:** Proportions adherence score.
+## What it measures
 
----
+| Metric | What it is | Benchmark |
+| --- | --- | --- |
+| Canthal tilt | The angle of your eyes compared to level | Positive means the outer corners sit higher |
+| FWHR | Face width divided by upper face height | Above 1.9 counts as high |
+| Midface ratio | How compact the middle third of the face is | Below 0.95 counts as compact |
+| Symmetry | How closely the two sides match | Most people land between 85 and 95% |
+| Golden ratio | How evenly the middle and lower parts of your face split | Higher is more even |
 
-## 📺 Demo
+## Run it
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=Jv91GEhY3nk">
-    <img src="https://img.youtube.com/vi/Jv91GEhY3nk/0.jpg" alt="Facet Facial Analysis Demo" width="100%">
-  </a>
-  <br>
-  <em>Click to watch the real-time neural mapping and aesthetic ratio analysis.</em>
-</p>
+You need Node.js 18 or newer and a webcam.
 
----
-
-## 🛠 Installation
-
-### Prerequisites
-
-* Node.js (v18.0.0 or higher)
-* A working webcam
-
-### Quick Start
-
-1. **Clone the repository**
 ```bash
 git clone https://github.com/AdwaitGadigone/Facet.git
 cd Facet
-
-```
-
-
-2. **Install dependencies**
-```bash
 npm install
-```
-
-
-
----
-
-## 🚀 Usage
-
-1. **Start the Development Server**
-```bash
 npm run dev
 ```
 
+Open http://localhost:5173. If that port is busy, Vite picks the next one and prints the link.
 
-2. **Access the Dashboard**
-Open your browser and navigate to:
-**[http://localhost:5173](http://localhost:5173)**
-3. **Run an Analysis**
-* Grant camera permissions when prompted.
-* Position your face in the center until the status indicator turns **Green** (Excellent Conditions).
-* Click the **START 10s SCAN** button.
-* Hold still while the progress bar fills.
-* Review your **Locked Results**.
+Then allow the camera, centre your face until the light turns green, and press **START 10s SCAN**.
 
+## Made by
 
-
----
-
-## 📊 Metrics Explained
-
-| Metric | Description | Benchmark |
-| --- | --- | --- |
-| **Canthal Tilt** | The angle of the eye axis relative to the horizon. | Positive tilt (outer corners higher) is often aesthetically preferred. |
-| **FWHR** | Facial Width-to-Height Ratio (Bizygomatic width ÷ Upper facial height). | High FWHR (>1.9) is correlated with robust, masculine dimorphism. |
-| **Midface Ratio** | The compactness of the middle third of the face. | Lower ratios (<0.95) indicate a more compact midface. |
-| **Symmetry** | A bilateral comparison of facial landmarks. | 100% is perfect theoretical symmetry. Humans typically score 85-95%. |
-| **Golden Ratio** | How closely facial proportions align with Phi (1.618). | Higher scores indicate closer adherence to neoclassical canons. |
-
----
-
-## 🔧 Troubleshooting
-
-**"Port 5173 is in use"**
-
-* Vite will automatically try the next available port (e.g., 5174). Look at your terminal output to find the correct local URL.
-
-**"Node.js version not supported"**
-
-* Ensure you are using Node.js v18 or later. Use `node -v` to check your version.
-
----
-
-## 👥 Authors
-
-* **Jayden Chan**
-* **Adwait Gadigone**
-* **Hasan Naqvi**
-
+Jayden Chan, Adwait Gadigone and Hasan Naqvi
