@@ -139,7 +139,13 @@ export function calculateFaceBalance(landmarks, w, h) {
 
 // 19. Facial Fifths: Artists split a face into 5 equal strips, each one eye wide. This checks how even yours are
 export function calculateFacialFifths(landmarks, w, h) {
-    const strips = [[234, 33], [33, 133], [133, 362], [362, 263], [263, 454]].map(([a, b]) => dist(landmarks, a, b, w, h));
+    // Only count the sideways distance (along the line of the eyes), because the cheeks sit lower than the eyes
+    const angle = (normalizeFaceRotation(landmarks, w, h) * Math.PI) / 180;
+    const edges = [234, 33, 133, 362, 263, 454].map(id => {
+        const [x, y] = getPixelCoords(landmarks, id, w, h);
+        return x * Math.cos(angle) + y * Math.sin(angle);
+    });
+    const strips = edges.slice(1).map((edge, i) => Math.abs(edge - edges[i]));
     const average = strips.reduce((a, b) => a + b, 0) / strips.length;
     if (average === 0) return 0;
     const unevenness = strips.reduce((sum, strip) => sum + Math.abs(strip - average), 0) / strips.length / average;
