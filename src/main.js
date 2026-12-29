@@ -3,115 +3,116 @@ import { inject } from '@vercel/analytics'; // Load Vercel traffic tracking
 
 inject(); // Start tracking visitors behind the scenes
 
-import { 
-    calculateCanthalTilt, calculateFwhr, calculateMidfaceRatio, 
-    calculateFacialSymmetry, calculateGoldenRatio, assessPhotoQuality, 
-    calculatePercentile 
-} from './analysis.js';
+import { assessPhotoQuality, getHeadTurn } from './analysis.js';
+import { METRICS, GROUPS, OVERALL_STATS, measureFace, getScore, getOverall, getRating, getStrongest, getFaceShape, calculatePercentile } from './metrics.js';
 import { getPixelCoords } from './geometry.js';
+import { saveCard } from './card.js';
 
 // Grab the HTML elements where the webcam and drawing board (canvas) live
 const videoElement = document.getElementById('webcam-video');
 const canvasElement = document.getElementById('output-canvas');
 const canvasCtx = canvasElement.getContext('2d');
 
+// The rest of the elements we keep updating
+const loading = document.getElementById('loading');
+const results = document.getElementById('results');
+const scanBtn = document.getElementById('scan-btn');
+const photoBtn = document.getElementById('photo-btn');
+const photoInput = document.getElementById('photo-input');
+const hideBtn = document.getElementById('hide-btn');
+const saveBtn = document.getElementById('save-btn');
+const overlay = document.getElementById('scan-overlay');
+const qualityMsg = document.getElementById('quality-msg');
+const metricInfo = document.getElementById('metric-info');
+
 // Variables to keep track of the 10-second scan process
 let isScanning = false;
 let scanStartTime = 0;
 let scanDuration = 10000; // 10,000 milliseconds = 10 seconds
-let scanBuffer = { canthal_tilt: [], fwhr: [], midface_ratio: [], facial_symmetry: [], golden_ratio: [] };
+let scanBuffer = []; // Every good frame's measurements
 let finalResults = null;
 
-// This function runs EVERY TIME a new frame from the webcam is completely analyzed (approx 60 times a second)!
-function onResults(results) {
-    // Make sure the drawing canvas is the exact same size as the webcam video so lines don't get misaligned
-    canvasElement.width = videoElement.videoWidth || 640;
-    canvasElement.height = videoElement.videoHeight || 480;
-    canvasCtx.save();
-    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height); // Wipe the previous frame's drawings
+// Everything else we need to remember
+let recentFrames = []; // The last few frames, used to stop the live numbers from jittering
+let lastLandmarks = null; // The newest face dots, used to draw the card
+let lastSize = [640, 480];
+let photo = null; // The picture they picked, or null when we're using the webcam
+let hideVideo = false;
+let selectedMetric = null; // The card they tapped on
 
+// This function runs EVERY TIME a new frame from the webcam is completely analyzed (approx 30 times a second)!
+function onResults(faceResults) {
+    // Make sure the drawing canvas is the exact same size as the webcam video so lines don't get misaligned
+    canvasElement.width = photo ? photo.width : videoElement.videoWidth || 640;
+    canvasElement.height = photo ? photo.height : videoElement.videoHeight || 480;
     const w = canvasElement.width;
     const h = canvasElement.height;
 
-    let metrics = {};
+    canvasCtx.clearRect(0, 0, w, h); // Wipe the previous frame's drawings
+    if (photo && !hideVideo) canvasCtx.drawImage(photo, 0, 0, w, h);
+
+    let values = null;
     let warnings = [];
 
     // If the AI actually detects a face in the camera...
-    if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
-        const landmarks = results.multiFaceLandmarks[0]; // Grab the 468 dots on the first face
+    if (faceResults.multiFaceLandmarks && faceResults.multiFaceLandmarks.length > 0) {
+        const landmarks = faceResults.multiFaceLandmarks[0]; // Grab the 478 dots on the first face
 
-        // Draw the silver spiderweb dot-mesh over the entire face
-        window.drawConnectors(canvasCtx, landmarks, window.FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
+        // Draw the silver spiderweb dot-mesh over the entire face (brighter when the video is hidden)
+        const lineWidth = Math.max(1, w / 900);
+        window.drawConnectors(canvasCtx, landmarks, window.FACEMESH_TESSELATION, { color: hideVideo ? '#00ff8866' : '#C0C0C070', lineWidth });
 
-        // Draw our custom neon geometric hacker lines (the blue/green boxes)
+        // Draw our custom neon geometric hacker lines
         drawVisualGuides(canvasCtx, landmarks, w, h);
 
         // Calculate all their facial statistics
-        metrics = {
-            canthal_tilt: calculateCanthalTilt(landmarks, w, h),
-            fwhr: calculateFwhr(landmarks, w, h),
-            midface_ratio: calculateMidfaceRatio(landmarks, w, h),
-            facial_symmetry: calculateFacialSymmetry(landmarks, w, h),
-            golden_ratio: calculateGoldenRatio(landmarks, w, h)
-        };
-        
-        // Check if their lighting or distance is bad
+        values = measureFace(landmarks, w, h);
+
+        // Check if their angle or distance is bad
         warnings = assessPhotoQuality(landmarks, w, h);
+
+        // Once a result is locked, keep the dots from the scan so the saved card matches it
+        if (!finalResults) {
+            lastLandmarks = landmarks;
+            lastSize = [w, h];
+        }
+
+        // While scanning, only save frames where they're looking at the camera
+        if (isScanning && getHeadTurn(landmarks, w, h) < 0.12) scanBuffer.push(values);
     }
-    
+
     // Update the numbers and text on the screen
-    updateUI(metrics, warnings);
-    canvasCtx.restore();
+    updateScan();
+    updateUI(values, warnings);
 }
 
-// Function to draw the cool tech lines on top of the webcam feed
+// Function to draw the cool tech lines on top of the face
 function drawVisualGuides(ctx, landmarks, w, h) {
-    const lCheek = getPixelCoords(landmarks, 234, w, h);
-    const rCheek = getPixelCoords(landmarks, 454, w, h);
-    const brow = getPixelCoords(landmarks, 168, w, h);
-    const lip = getPixelCoords(landmarks, 0, w, h);
-    
-    // Draw the Cyan line for Face Width (Cheek to Cheek)
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#00ffff'; 
-    ctx.beginPath();
-    ctx.moveTo(lCheek[0], lCheek[1]);
-    ctx.lineTo(rCheek[0], rCheek[1]);
-    ctx.stroke();
+    const drawLines = (lines, color, width) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * Math.max(1, w / 900);
+        lines.forEach(([a, b]) => {
+            ctx.beginPath();
+            ctx.moveTo(...getPixelCoords(landmarks, a, w, h));
+            ctx.lineTo(...getPixelCoords(landmarks, b, w, h));
+            ctx.stroke();
+        });
+    };
 
-    // Draw the Cyan line for Face Height (Brow to Lip)
-    const centerX = (lCheek[0] + rCheek[0]) / 2;
-    ctx.beginPath();
-    ctx.moveTo(centerX, brow[1]);
-    ctx.lineTo(centerX, lip[1]);
-    ctx.stroke();
+    // If they tapped a card, only show the lines for that measurement
+    if (selectedMetric) {
+        drawLines(selectedMetric.lines, '#00ff88', 3);
+        return;
+    }
 
-    // Draw Blue lines for the Eye Tilts
-    ctx.strokeStyle = '#0064ff'; 
-    const lIn = getPixelCoords(landmarks, 133, w, h);
-    const lOut = getPixelCoords(landmarks, 33, w, h);
-    const rIn = getPixelCoords(landmarks, 362, w, h);
-    const rOut = getPixelCoords(landmarks, 263, w, h);
-    ctx.beginPath();
-    ctx.moveTo(lIn[0], lIn[1]); ctx.lineTo(lOut[0], lOut[1]);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(rIn[0], rIn[1]); ctx.lineTo(rOut[0], rOut[1]);
-    ctx.stroke();
-    
-    // Draw the Green line for perfect Center Symmetry
-    ctx.strokeStyle = '#32ff32'; 
-    const nose = getPixelCoords(landmarks, 2, w, h);
-    const chin = getPixelCoords(landmarks, 152, w, h);
-    ctx.beginPath();
-    ctx.moveTo(nose[0], nose[1]);
-    ctx.lineTo(chin[0], chin[1]);
-    ctx.stroke();
+    drawLines([[234, 454], [168, 0]], '#00ffff', 2); // Cyan lines for Face Width and Height
+    drawLines([[133, 33], [362, 263]], '#0064ff', 2); // Blue lines for the Eye Tilts
+    drawLines([[2, 152]], '#32ff32', 2); // Green line for the Center
 }
 
 // Set up Google's MediaPipe AI model (loaded directly from the internet so it doesn't crash)
 const faceMesh = new window.FaceMesh({locateFile: (file) => {
-    return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+    return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`;
 }});
 
 // Configure the AI settings
@@ -127,32 +128,81 @@ faceMesh.onResults(onResults);
 
 // --- Custom Webcam Engine ---
 let lastVideoTime = -1;
+let sending = null; // The frame the AI is working on right now
 // This creates an infinite loop that constantly pushes the webcam video to the AI
 async function processVideo() {
-    if (videoElement.readyState >= 2) { // If video is actually loaded
+    if (!photo && videoElement.readyState >= 2) { // If video is actually loaded
         if (videoElement.currentTime !== lastVideoTime) { // If it's a new frame
             lastVideoTime = videoElement.currentTime;
-            await faceMesh.send({ image: videoElement }); // Send frame to AI
+            sending = faceMesh.send({ image: videoElement }); // Send frame to AI
+            await sending;
         }
     }
     requestAnimationFrame(processVideo); // Loop again as fast as the screen can refresh
 }
 
 // Start the webcam! { video: true } ensures it works on all devices without crashing on weird laptop sizes.
-navigator.mediaDevices.getUserMedia({ video: true })
-    .then((stream) => {
+async function startCamera() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
         videoElement.srcObject = stream;
         videoElement.onloadedmetadata = () => {
             videoElement.play(); // Turn on the video
             requestAnimationFrame(processVideo); // Start the infinite loop
         };
-    })
-    .catch((err) => { // If they reject the camera or don't have one
-        document.getElementById('metrics-container').innerHTML = `<div class="loading" style="color:red; margin-top: 40px;">Error: Camera access blocked. ${err.message}</div>`;
+    } catch (err) { // If they reject the camera or don't have one
         console.error("Camera error:", err);
-    });
+        if (photo) return;
+        loading.innerText = "We can't see your camera. Allow it in your browser and refresh, or press USE A PHOTO.";
+        scanBtn.disabled = true;
+    }
+}
 
-// --- User Interface Controller ---
+// --- Photo Mode ---
+
+// Runs the AI on a picture instead of the webcam. The picture never leaves the computer!
+async function analyzePhoto(file) {
+    let picture;
+    try {
+        picture = await createImageBitmap(file);
+    } catch {
+        qualityMsg.innerText = "⚠ That file isn't a picture we can open";
+        qualityMsg.className = 'quality-msg warn';
+        return;
+    }
+
+    // Shrink huge phone pictures so they don't slow everything down
+    const scale = Math.min(1, 1280 / Math.max(picture.width, picture.height));
+    const smaller = document.createElement('canvas');
+    smaller.width = Math.round(picture.width * scale);
+    smaller.height = Math.round(picture.height * scale);
+    smaller.getContext('2d').drawImage(picture, 0, 0, smaller.width, smaller.height);
+
+    photo = smaller; // This also pauses the webcam loop
+    document.body.classList.add('photo-mode');
+    photoBtn.innerText = 'BACK TO CAMERA';
+    loading.innerText = 'Looking for a face...';
+
+    await sending; // Let the last webcam frame finish first
+    startOver(); // Then forget everything from the webcam
+    faceMesh.reset();
+    await faceMesh.send({ image: photo });
+    if (recentFrames.length > 0) lockResults(recentFrames);
+    else loading.innerText = "Couldn't find a face in that photo. Try one where you're looking at the camera.";
+}
+
+function backToCamera() {
+    photo = null;
+    startOver();
+    document.body.classList.remove('photo-mode');
+    photoBtn.innerText = 'USE A PHOTO';
+    loading.innerText = videoElement.srcObject ? 'No face detected' : "We can't see your camera. Allow it in your browser and refresh, or press USE A PHOTO.";
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    faceMesh.reset();
+    updateUI(null, []);
+}
+
+// --- Scan Controller ---
 
 // Helper function to find the "median" (middle) value of an array of numbers
 function getMedian(arr) {
@@ -161,175 +211,230 @@ function getMedian(arr) {
     return s[Math.floor(s.length/2)];
 }
 
-// Helper function to add the right ending to a number (1st, 2nd, 3rd, 11th)
-function getOrdinal(n) {
-    if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
-    const endings = { 1: 'st', 2: 'nd', 3: 'rd' };
-    return n + (endings[n % 10] || 'th');
+// Turns a pile of frames into one set of measurements, using the middle value of each
+function combineFrames(frames) {
+    const combined = {};
+    METRICS.forEach(({ key }) => { combined[key] = getMedian(frames.map(frame => frame[key])); });
+    return combined;
 }
 
-// Updates the HTML text and progress bars on the right side of the screen
-function updateUI(metrics, warnings) {
-    const container = document.getElementById('metrics-container');
-    const btn = document.getElementById('scan-btn');
-    const overlay = document.getElementById('scan-overlay');
-    const qualityMsg = document.getElementById('quality-msg');
-    const liveDot = document.getElementById('live-dot');
-    const liveText = document.getElementById('live-text');
-    
-    // If they clicked the Scan button, we start saving all the metrics every frame
-    if (isScanning) {
-        const elapsed = Date.now() - scanStartTime;
-        const progress = Math.min(100, Math.floor((elapsed / scanDuration) * 100)); // Calculate 0-100%
-        
-        // Save the metrics into our memory buffer
-        if (metrics && Object.keys(metrics).length > 0) {
-            scanBuffer.canthal_tilt.push(metrics.canthal_tilt);
-            scanBuffer.fwhr.push(metrics.fwhr);
-            scanBuffer.midface_ratio.push(metrics.midface_ratio);
-            scanBuffer.facial_symmetry.push(metrics.facial_symmetry);
-            scanBuffer.golden_ratio.push(metrics.golden_ratio);
-        }
-        
-        btn.innerText = `SCANNING ${progress}%`;
-        btn.classList.add('active'); // Make button glow
-        overlay.style.display = 'flex'; // Show the "ANALYZING" movie effect
-        
-        // When 10 seconds is up...
-        if (elapsed >= scanDuration) {
-            isScanning = false;
-            btn.innerText = "START 10s SCAN";
-            btn.classList.remove('active');
-            overlay.style.display = 'none';
-            
-            // Take the middle value of all the frames to get the most accurate, jitter-free results!
-            // If no face was seen the whole time, don't lock in a bunch of zeros
-            finalResults = scanBuffer.fwhr.length === 0 ? null : {
-                canthal_tilt: getMedian(scanBuffer.canthal_tilt),
-                fwhr: getMedian(scanBuffer.fwhr),
-                midface_ratio: getMedian(scanBuffer.midface_ratio),
-                facial_symmetry: getMedian(scanBuffer.facial_symmetry),
-                golden_ratio: getMedian(scanBuffer.golden_ratio),
+// Clears everything for a new scan or a new photo
+function startOver() {
+    isScanning = false;
+    scanBuffer = [];
+    recentFrames = [];
+    finalResults = null;
+    lastLandmarks = null;
+    overlay.style.display = 'none';
+    scanBtn.innerText = "START 10s SCAN";
+    scanBtn.classList.remove('active');
+}
+
+// Freezes the numbers on the screen
+function lockResults(frames) {
+    finalResults = combineFrames(frames);
+    scanBtn.innerText = "SCAN AGAIN";
+    updateUI(finalResults, []);
+}
+
+// Moves the scan forward and finishes it when the 10 seconds are up
+function updateScan() {
+    if (!isScanning) return;
+    const elapsed = Date.now() - scanStartTime;
+    const progress = Math.min(100, Math.floor((elapsed / scanDuration) * 100)); // Calculate 0-100%
+    scanBtn.innerText = `SCANNING ${progress}%`;
+    if (elapsed < scanDuration) return;
+
+    // Time's up!
+    isScanning = false;
+    overlay.style.display = 'none';
+    scanBtn.classList.remove('active');
+    scanBtn.innerText = "START 10s SCAN";
+
+    // Take the middle value of all the frames to get the most accurate, jitter-free results!
+    // If we barely saw a face the whole time, don't lock in a bad result
+    if (scanBuffer.length >= 10) lockResults(scanBuffer);
+    else showMessage("Couldn't get a good look. Face the camera and try again.");
+}
+
+// --- User Interface Controller ---
+
+let messageUntil = 0;
+// Shows a message under the buttons for a few seconds
+function showMessage(text) {
+    messageUntil = Date.now() + 5000;
+    qualityMsg.innerText = "⚠ " + text;
+    qualityMsg.className = 'quality-msg warn';
+}
+
+// Where a number sits on its little bar, from 0% to 100%
+function getBarPosition(metric, value) {
+    return Math.min(100, Math.max(0, ((value - metric.min) / (metric.max - metric.min)) * 100));
+}
+
+// Builds all the cards once when the page loads. After that we only change the numbers inside them
+const cards = {};
+const groupBars = {};
+function buildCards() {
+    for (const [groupKey, group] of Object.entries(GROUPS)) {
+        const section = document.createElement('details');
+        section.className = 'group';
+        section.open = groupKey === 'symmetry';
+        section.innerHTML = `
+            <summary>
+                <span>${group.label}</span>
+                <span class="group-score">0%</span>
+                <div class="progress-bg"><div class="progress-bar"></div></div>
+            </summary>
+        `;
+        groupBars[groupKey] = { score: section.querySelector('.group-score'), bar: section.querySelector('.progress-bar') };
+
+        METRICS.filter(metric => metric.group === groupKey).forEach(metric => {
+            // The brighter part of the bar is where most people land (or the best end, for things like symmetry)
+            const zoneStart = metric.best === 'low' ? 0 : getBarPosition(metric, metric.mean - (metric.best === 'high' ? 0 : 0.67 * metric.std));
+            const zoneEnd = metric.best === 'high' ? 100 : getBarPosition(metric, metric.mean + (metric.best === 'low' ? 0 : 0.67 * metric.std));
+
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'metric-card';
+            card.setAttribute('aria-pressed', 'false');
+            card.innerHTML = `
+                <span class="metric-header">
+                    <span class="metric-label">${metric.label}</span>
+                    <span class="metric-rating"></span>
+                </span>
+                <span class="metric-value"><span class="number"></span><span class="unit">${metric.unit}</span></span>
+                <span class="range-bar">
+                    <span class="range-zone" style="left: ${zoneStart}%; width: ${zoneEnd - zoneStart}%"></span>
+                    <span class="range-marker"></span>
+                </span>
+                <span class="metric-percentile"></span>
+            `;
+            card.addEventListener('click', () => selectMetric(metric));
+            cards[metric.key] = {
+                card,
+                number: card.querySelector('.number'),
+                rating: card.querySelector('.metric-rating'),
+                marker: card.querySelector('.range-marker'),
+                percentile: card.querySelector('.metric-percentile')
             };
-        }
+            section.append(card);
+        });
+        document.getElementById('groups').append(section);
     }
-    
-    // Decide whether to show the Live jittery data or the Locked frozen data
-    let displayData = finalResults ? finalResults : metrics;
-    
-    if (finalResults) {
-        liveDot.style.background = 'cyan';
-        liveDot.style.boxShadow = '0 0 8px cyan';
-        liveText.innerText = 'LOCKED RESULT';
-        liveText.style.color = 'cyan';
-    } else {
-        liveDot.style.background = 'var(--accent-good)';
-        liveDot.style.boxShadow = '0 0 8px var(--accent-good)';
-        liveText.innerText = 'LIVE';
-        liveText.style.color = 'var(--accent-good)';
+}
+
+// Highlights one measurement on the face and explains it. Tapping it again turns it off
+function selectMetric(metric) {
+    selectedMetric = selectedMetric === metric ? null : metric;
+    METRICS.forEach(({ key }) => cards[key].card.setAttribute('aria-pressed', String(selectedMetric?.key === key)));
+    metricInfo.hidden = !selectedMetric;
+    if (selectedMetric) metricInfo.innerHTML = `<strong>${metric.label}</strong> ${metric.about}`;
+    redrawPhoto();
+}
+
+// A photo only gets analyzed once, so we have to ask for a new drawing ourselves
+function redrawPhoto() {
+    if (photo && lastLandmarks) onResults({ multiFaceLandmarks: [lastLandmarks] });
+}
+
+// Updates all the numbers and bars on the screen
+function updateUI(values, warnings) {
+    document.body.classList.toggle('locked', Boolean(finalResults));
+    document.getElementById('live-text').innerText = finalResults ? 'LOCKED RESULT' : 'LIVE';
+    saveBtn.disabled = !finalResults;
+
+    // Display our warnings
+    if (Date.now() > messageUntil) {
+        const good = values && warnings.length === 0;
+        qualityMsg.innerText = finalResults ? "✔ Tap any card to see it on your face" : good ? "✔ Excellent Conditions" : "⚠ " + (warnings[0] || "Position face in center");
+        qualityMsg.className = 'quality-msg ' + (finalResults || good ? 'good' : 'warn');
     }
-    
+
+    // The live numbers use the middle of the last 15 frames so they don't jump around
+    if (values && !finalResults) recentFrames = [...recentFrames, values].slice(-15);
+    if (!values && !finalResults) recentFrames = [];
+
     // If nobody is in front of the camera
-    if (!displayData || Object.keys(displayData).length === 0) {
-        if (!finalResults) {
-            container.innerHTML = '<div class="loading">No face detected</div>';
-        }
+    const nothingToShow = !finalResults && recentFrames.length === 0;
+    loading.hidden = !nothingToShow;
+    results.hidden = nothingToShow;
+    if (nothingToShow) {
+        if (videoElement.srcObject && !photo) loading.innerText = 'No face detected';
         return;
     }
-    
-    // Display our warnings
-    if (warnings && warnings.length > 0) {
-        qualityMsg.innerText = "⚠ " + warnings[0];
-        qualityMsg.style.color = "#ff4444";
-    } else {
-        qualityMsg.innerText = "✔ Excellent Conditions";
-        qualityMsg.style.color = "#00ff88"; // Green!
+
+    // Decide whether to show the Live data or the Locked frozen data
+    const displayData = finalResults || combineFrames(recentFrames);
+    const { overall, groups } = getOverall(displayData);
+
+    // The big number at the top
+    document.getElementById('overall-value').innerText = Math.round(overall);
+    document.getElementById('ring-fill').style.strokeDashoffset = 100 - overall;
+    document.getElementById('overall-percentile').innerText = `Higher than ${calculatePercentile(OVERALL_STATS, overall)}% of faces`;
+    document.getElementById('face-shape').innerText = getFaceShape(displayData);
+
+    // Only show the strongest ones when the scan is done, so they don't flicker
+    const strongest = document.getElementById('strongest');
+    strongest.hidden = !finalResults;
+    if (finalResults) strongest.innerText = 'Strongest: ' + getStrongest(finalResults).map(metric => metric.label).join(', ');
+
+    // The five groups
+    for (const [key, score] of Object.entries(groups)) {
+        groupBars[key].score.innerText = `${Math.round(score)}%`;
+        groupBars[key].bar.style.width = `${score}%`;
+        groupBars[key].bar.className = 'progress-bar ' + (score >= 80 ? 'good' : score >= 50 ? 'avg' : 'bad');
     }
-    
-    // Construct the HTML for the score cards!
-    let html = '';
-    const fields = [
-        { key: 'canthal_tilt', label: 'Canthal Tilt', unit: '°' },
-        { key: 'fwhr', label: 'FWHR', unit: '' },
-        { key: 'midface_ratio', label: 'Midface Ratio', unit: '' },
-        { key: 'facial_symmetry', label: 'Symmetry', unit: '%' },
-        { key: 'golden_ratio', label: 'Golden Ratio', unit: '%' }
-    ];
 
-    fields.forEach(field => {
-        const valstr = (displayData[field.key] || 0).toFixed(2); // Fix to 2 decimals
-        const val = parseFloat(valstr);
-        const rating = getRating(field.key, val); // Convert score into text ("HUNTER", "BROAD", etc)
-        const percentileNum = calculatePercentile(field.key, val); // Convert score into Top 10%, etc
-        const percentileStr = `You're in the ${getOrdinal(percentileNum)} percentile`;
-
-        // Add the physical HTML card for this trait
-        html += `
-            <div class="metric-card">
-                <div class="metric-header">
-                    <span class="metric-label">${field.label}</span>
-                    <span class="metric-rating ${rating.className}">${rating.text}</span>
-                </div>
-                <div class="metric-value">
-                    ${valstr}<span class="unit">${field.unit}</span>
-                </div>
-                <div class="metric-percentile" style="font-size: 0.8rem; color: #888; margin-top: 4px;">
-                    ${percentileStr}
-                </div>
-                <div class="progress-bg">
-                    <div class="progress-bar ${rating.className}" style="width: ${getPercent(field.key, val)}%"></div>
-                </div>
-            </div>
-        `;
+    // Every single measurement
+    METRICS.forEach(metric => {
+        const value = displayData[metric.key];
+        const { number, rating, marker, percentile } = cards[metric.key];
+        const { text, className } = getRating(metric, value); // Convert the number into text ("BALANCED", "WIDE", etc)
+        number.innerText = value.toFixed(metric.unit ? 1 : 2);
+        rating.innerText = text;
+        rating.className = `metric-rating ${className}`;
+        marker.style.left = `${getBarPosition(metric, value)}%`;
+        percentile.innerText = `${metric.more} than ${calculatePercentile(metric, value)}% of faces`;
     });
-
-    // Push the HTML to the website
-    container.innerHTML = html;
 }
 
-// Maps numerical scores to English words
-function getRating(key, val) {
-    if (key === 'canthal_tilt') {
-        if (val >= 4) return { text: 'HUNTER', className: 'good' };
-        if (val >= 0) return { text: 'NEUTRAL', className: 'avg' };
-        return { text: 'NEGATIVE', className: 'bad' };
-    }
-    if (key === 'fwhr') {
-        if (val >= 1.9) return { text: 'BROAD', className: 'good' };
-        if (val >= 1.7) return { text: 'AVERAGE', className: 'avg' };
-        return { text: 'NARROW', className: 'bad' };
-    }
-    if (key === 'midface_ratio') {
-        if (val <= 0.95) return { text: 'COMPACT', className: 'good' };
-        if (val <= 1.05) return { text: 'BALANCED', className: 'avg' };
-        return { text: 'LONG', className: 'bad' };
-    }
-    if (key === 'facial_symmetry') {
-        if (val >= 90) return { text: 'EXCELLENT', className: 'good' };
-        if (val >= 80) return { text: 'GOOD', className: 'avg' };
-        return { text: 'ASYMMETRY', className: 'bad' };
-    }
-    if (key === 'golden_ratio') {
-        if (val >= 90) return { text: 'DIVINE', className: 'good' };
-        if (val >= 80) return { text: 'GOOD', className: 'avg' };
-        return { text: 'AVERAGE', className: 'bad' };
-    }
-    return { text: '', className: '' };
-}
-
-// Used to visually animate the little progress-bars under each stat
-function getPercent(key, val) {
-    if (key === 'canthal_tilt') return Math.min(100, Math.max(0, (val + 10) * 5));
-    if (key === 'fwhr') return Math.min(100, Math.max(0, (val - 1.5) * 100));
-    if (key === 'midface_ratio') return Math.min(100, Math.max(0, (1.2 - val) * 200));
-    return val; 
-}
+// --- Buttons ---
 
 // Waits for the user to hit the big "START SCAN" button
-document.getElementById('scan-btn').addEventListener('click', () => {
+scanBtn.addEventListener('click', () => {
     if (isScanning) return; // Prevent clicking it twice
-    scanBuffer = { canthal_tilt: [], fwhr: [], midface_ratio: [], facial_symmetry: [], golden_ratio: [] };
-    finalResults = null;
+    if (photo) backToCamera();
+    startOver();
+    messageUntil = 0;
     scanStartTime = Date.now();
     isScanning = true;
+    scanBtn.classList.add('active'); // Make button glow
+    overlay.style.display = 'flex'; // Show the "ANALYZING" movie effect
 });
+
+photoBtn.addEventListener('click', () => {
+    if (photo) backToCamera();
+    else photoInput.click();
+});
+
+photoInput.addEventListener('change', () => {
+    if (photoInput.files[0]) analyzePhoto(photoInput.files[0]);
+    photoInput.value = ''; // So picking the same photo again still works
+});
+
+// Hides the video and only shows the mesh, for when you don't want your face on screen
+hideBtn.addEventListener('click', () => {
+    hideVideo = !hideVideo;
+    document.body.classList.toggle('hide-video', hideVideo);
+    hideBtn.innerText = hideVideo ? 'SHOW VIDEO' : 'HIDE VIDEO';
+    hideBtn.setAttribute('aria-pressed', String(hideVideo));
+    redrawPhoto();
+});
+
+saveBtn.addEventListener('click', () => {
+    if (finalResults && lastLandmarks) saveCard(finalResults, lastLandmarks, lastSize);
+});
+
+buildCards();
+startCamera();

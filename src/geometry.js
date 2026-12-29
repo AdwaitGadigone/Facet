@@ -3,7 +3,7 @@
 // 1. Converts the AI's decimal coordinates (like 0.5) into actual screen pixels (like 320px)
 export function getPixelCoords(landmarks, index, w, h) {
     const landmark = landmarks[index]; // Get the specific face dot (e.g. index 33 for the eye)
-    return [Math.round(landmark.x * w), Math.round(landmark.y * h)];
+    return [landmark.x * w, landmark.y * h]; // No rounding, because small features like lips are only a few pixels tall
 }
 
 // 2. Calculates the straight-line distance between two points using the Pythagorean theorem (a^2 + b^2 = c^2)
@@ -29,4 +29,12 @@ export function normalizeFaceRotation(landmarks, w, h) {
     
     // Math.atan2 gives us the angle in radians, so we convert it to degrees (0 to 360)
     return (Math.atan2(dy, dx) * 180.0) / Math.PI;
+}
+
+// 5. Finds the angle (in degrees) at the corner point when you connect three dots like a "V"
+export function getAngle(p1, corner, p2) {
+    const a = Math.atan2(p1[1] - corner[1], p1[0] - corner[0]);
+    const b = Math.atan2(p2[1] - corner[1], p2[0] - corner[0]);
+    const angle = Math.abs((a - b) * 180) / Math.PI;
+    return angle > 180 ? 360 - angle : angle;
 }

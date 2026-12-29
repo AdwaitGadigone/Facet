@@ -1,76 +1,179 @@
-// This file does the hard math to calculate facial traits like Symmetry, Canthal Tilt, and FWHR!
+// This file does the hard math to calculate facial traits like Symmetry, Eye Tilt, and Face Width!
+// Every function takes the face dots and gives back one number. What the numbers mean is in metrics.js
 
-import { getPixelCoords, calculateDistance, getInterpupillaryDistance, normalizeFaceRotation } from './geometry.js';
+import { getPixelCoords, calculateDistance, getInterpupillaryDistance, normalizeFaceRotation, getAngle } from './geometry.js';
 
-// Here we define the "Average" (mean) and the "Spread" (standard deviation) for a normal human dataset.
-// This helps us calculate if someone is in the top 1%, 10%, etc.
-export const REFERENCE_STATS = {
-    'canthal_tilt': { mean: 4.0, std: 3.0 },
-    'fwhr': { mean: 1.9, std: 0.15 },
-    'midface_ratio': { mean: 1.0, std: 0.1 },
-    'facial_symmetry': { mean: 92.0, std: 4.0 },
-    'golden_ratio': { mean: 85.0, std: 5.0 }
-};
+// Helper: the distance between two face dots
+function dist(landmarks, a, b, w, h) {
+    return calculateDistance(getPixelCoords(landmarks, a, w, h), getPixelCoords(landmarks, b, w, h));
+}
 
-// 1. Canthal Tilt: Measures the upward or downward slant of your eyes
+// Helper: divides two numbers without ever dividing by zero
+function ratio(a, b) {
+    return b > 0 ? a / b : 0;
+}
+
+// Helper: the upward slant of a pair of features (like both eyes), in degrees
+// Math.abs because the left and right side point in opposite directions
+// Leaning your head raises one side and lowers the other, so averaging them cancels it out!
+function getPairTilt(landmarks, inner1, outer1, inner2, outer2, w, h) {
+    const angles = [[inner1, outer1], [inner2, outer2]].map(([innerId, outerId]) => {
+        const inner = getPixelCoords(landmarks, innerId, w, h);
+        const outer = getPixelCoords(landmarks, outerId, w, h);
+        return (Math.atan2(inner[1] - outer[1], Math.abs(outer[0] - inner[0])) * 180) / Math.PI;
+    });
+    return (angles[0] + angles[1]) / 2;
+}
+
+// Helper: the average width of both eyes, corner to corner
+function getEyeWidth(landmarks, w, h) {
+    return (dist(landmarks, 33, 133, w, h) + dist(landmarks, 362, 263, w, h)) / 2;
+}
+
+// ---------- EYES & BROWS ----------
+
+// 1. Eye Tilt (Canthal Tilt): Measures the upward or downward slant of your eyes
 export function calculateCanthalTilt(landmarks, w, h) {
-    // Get the inner and outer corners of both eyes
-    const lInner = getPixelCoords(landmarks, 133, w, h);
-    const lOuter = getPixelCoords(landmarks, 33, w, h);
-    const rInner = getPixelCoords(landmarks, 362, w, h);
-    const rOuter = getPixelCoords(landmarks, 263, w, h);
-    
-    // Calculate the physical slant angle of the left eye and the right eye
-    // Math.abs because the two eyes point in opposite directions
-    const lAngle = (Math.atan2(lInner[1] - lOuter[1], Math.abs(lOuter[0] - lInner[0])) * 180) / Math.PI;
-    const rAngle = (Math.atan2(rInner[1] - rOuter[1], Math.abs(rOuter[0] - rInner[0])) * 180) / Math.PI;
-    
-    // Leaning your head raises one eye and lowers the other, so averaging them cancels it out!
-    const avgTilt = (lAngle + rAngle) / 2;
-    return Number(avgTilt.toFixed(2));
+    return getPairTilt(landmarks, 133, 33, 362, 263, w, h);
 }
 
-// 2. FWHR (Facial Width to Height Ratio): How broad the face is compared to its height
+// 2. Eye Shape: How open and round the eyes are compared to their width
+export function calculateEyeShape(landmarks, w, h) {
+    const openness = (dist(landmarks, 159, 145, w, h) + dist(landmarks, 386, 374, w, h)) / 2;
+    return ratio(openness, getEyeWidth(landmarks, w, h));
+}
+
+// 3. Eye Spacing: How many "eyes" would fit in the gap between your eyes (artists use exactly 1)
+export function calculateEyeSpacing(landmarks, w, h) {
+    return ratio(dist(landmarks, 133, 362, w, h), getEyeWidth(landmarks, w, h));
+}
+
+// 4. Pupil Spacing: The distance between your pupils compared to the width of your face
+export function calculatePupilSpacing(landmarks, w, h) {
+    return ratio(getInterpupillaryDistance(landmarks, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 5. Brow Height: The gap between the eyebrow and the middle of the eye, compared to eye width
+export function calculateBrowHeight(landmarks, w, h) {
+    const gap = (dist(landmarks, 52, 468, w, h) + dist(landmarks, 282, 473, w, h)) / 2;
+    return ratio(gap, getEyeWidth(landmarks, w, h));
+}
+
+// 6. Brow Tilt: Measures the upward or downward slant of your eyebrows
+export function calculateBrowTilt(landmarks, w, h) {
+    return getPairTilt(landmarks, 55, 46, 285, 276, w, h);
+}
+
+// ---------- NOSE & MIDFACE ----------
+
+// 7. FWHR (Facial Width to Height Ratio): How broad the face is compared to its height
 export function calculateFwhr(landmarks, w, h) {
-    const cheekLeft = getPixelCoords(landmarks, 234, w, h);
-    const cheekRight = getPixelCoords(landmarks, 454, w, h);
-    const width = calculateDistance(cheekLeft, cheekRight); // Ear-to-ear width
-    
-    const brow = getPixelCoords(landmarks, 168, w, h);
-    const upperLip = getPixelCoords(landmarks, 0, w, h);
-    const height = calculateDistance(brow, upperLip); // Brow-to-lip height
-    
-    // Return Width divided by Height
-    return height > 0 ? Number((width / height).toFixed(2)) : 0;
+    // Ear-to-ear width divided by brow-to-lip height
+    return ratio(dist(landmarks, 234, 454, w, h), dist(landmarks, 168, 0, w, h));
 }
 
-// 3. Midface Ratio: The compactness of the face between the eyes and the mouth
+// 8. Midface Ratio: The compactness of the face between the eyes and the mouth
 export function calculateMidfaceRatio(landmarks, w, h) {
-    const ipd = getInterpupillaryDistance(landmarks, w, h); // Distance between eyes
-    
     const lPupil = getPixelCoords(landmarks, 468, w, h);
     const rPupil = getPixelCoords(landmarks, 473, w, h);
-    const pupilY = (lPupil[1] + rPupil[1]) / 2; // Average eye height
-    
-    const upperLip = getPixelCoords(landmarks, 0, w, h);
-    const midfaceHeight = Math.abs(upperLip[1] - pupilY); // Distance from eyes to lip
-    
-    return ipd > 0 ? Number((midfaceHeight / ipd).toFixed(2)) : 0;
+    const betweenEyes = [(lPupil[0] + rPupil[0]) / 2, (lPupil[1] + rPupil[1]) / 2];
+    const midfaceHeight = calculateDistance(betweenEyes, getPixelCoords(landmarks, 0, w, h)); // Distance from eyes to lip
+    return ratio(midfaceHeight, getInterpupillaryDistance(landmarks, w, h));
 }
 
-// 4. Facial Symmetry: How identical the left side is to the right side
+// 9. Nose Width: The nose compared to the gap between your eyes (artists draw them the same width)
+export function calculateNoseWidth(landmarks, w, h) {
+    return ratio(dist(landmarks, 129, 358, w, h), dist(landmarks, 133, 362, w, h));
+}
+
+// 10. Nose Shape: The width of the nose compared to its length
+export function calculateNoseShape(landmarks, w, h) {
+    return ratio(dist(landmarks, 129, 358, w, h), dist(landmarks, 168, 2, w, h));
+}
+
+// ---------- MOUTH & JAW ----------
+
+// 11. Mouth Width: The mouth compared to the nose
+export function calculateMouthWidth(landmarks, w, h) {
+    return ratio(dist(landmarks, 61, 291, w, h), dist(landmarks, 129, 358, w, h));
+}
+
+// 12. Lip Balance: The bottom lip compared to the top lip
+export function calculateLipRatio(landmarks, w, h) {
+    return ratio(dist(landmarks, 14, 17, w, h), dist(landmarks, 0, 13, w, h));
+}
+
+// 13. Chin Length: The chin compared to the space between the nose and the mouth
+export function calculateChinRatio(landmarks, w, h) {
+    return ratio(dist(landmarks, 17, 152, w, h), dist(landmarks, 2, 0, w, h));
+}
+
+// 14. Jaw Width: The jaw compared to the cheekbones
+export function calculateJawWidth(landmarks, w, h) {
+    return ratio(dist(landmarks, 172, 397, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 15. Jaw Angle: How sharp the corner of the jaw is, in degrees
+export function calculateJawAngle(landmarks, w, h) {
+    const left = getAngle(getPixelCoords(landmarks, 234, w, h), getPixelCoords(landmarks, 172, w, h), getPixelCoords(landmarks, 152, w, h));
+    const right = getAngle(getPixelCoords(landmarks, 454, w, h), getPixelCoords(landmarks, 397, w, h), getPixelCoords(landmarks, 152, w, h));
+    return (left + right) / 2;
+}
+
+// ---------- PROPORTIONS ----------
+
+// 16. Face Length: The height of the face compared to its width
+export function calculateFaceLength(landmarks, w, h) {
+    return ratio(dist(landmarks, 10, 152, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 17. Forehead Width: The forehead compared to the cheekbones
+export function calculateForeheadWidth(landmarks, w, h) {
+    return ratio(dist(landmarks, 54, 284, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 18. Face Balance: Checks if the middle and lower parts of the face are the same height
+export function calculateFaceBalance(landmarks, w, h) {
+    return ratio(dist(landmarks, 168, 2, w, h), dist(landmarks, 2, 152, w, h)); // 1 is a perfect match
+}
+
+// 19. Facial Fifths: Artists split a face into 5 equal strips, each one eye wide. This checks how even yours are
+export function calculateFacialFifths(landmarks, w, h) {
+    const strips = [[234, 33], [33, 133], [133, 362], [362, 263], [263, 454]].map(([a, b]) => dist(landmarks, a, b, w, h));
+    const average = strips.reduce((a, b) => a + b, 0) / strips.length;
+    if (average === 0) return 0;
+    const unevenness = strips.reduce((sum, strip) => sum + Math.abs(strip - average), 0) / strips.length / average;
+    return Math.max(0, 100 * (1 - unevenness));
+}
+
+// 20. Golden Ratio (1.618): The "divine proportion" found in nature and art
+// Checks four parts of the face against 1.618 and averages how close they are
+export function calculateGoldenRatio(landmarks, w, h) {
+    const parts = [
+        calculateFaceLength(landmarks, w, h), // Face height / face width
+        calculateMouthWidth(landmarks, w, h), // Mouth width / nose width
+        calculateLipRatio(landmarks, w, h), // Bottom lip / top lip
+        ratio(dist(landmarks, 2, 152, w, h), dist(landmarks, 0, 152, w, h)) // Nose to chin / lip to chin
+    ];
+    const deviation = parts.reduce((sum, part) => sum + Math.abs(part - 1.618) / 1.618, 0) / parts.length;
+    return Math.max(0, 100 * (1 - deviation));
+}
+
+// ---------- SYMMETRY ----------
+
+// 21. Facial Symmetry: How identical the left side is to the right side
 export function calculateFacialSymmetry(landmarks, w, h) {
-    // We check Pairs of points: [Outer Eyes], [Inner Eyes], [Cheeks], [Mouth corners]
+    // We check Pairs of points: [Outer Eyes], [Inner Eyes], [Cheeks], [Mouth corners], [Jaw]
     const pairs = [[33, 263], [133, 362], [234, 454], [61, 291], [58, 288]];
     const top = getPixelCoords(landmarks, 168, w, h); // Forehead
     const bottom = getPixelCoords(landmarks, 152, w, h); // Chin
-    
+
     // Draw an invisible line down the center of the face
     const axisVec = [bottom[0] - top[0], bottom[1] - top[1]];
     const axisLen = Math.hypot(axisVec[0], axisVec[1]);
     if (axisLen === 0) return 0;
     const axisUnit = [axisVec[0] / axisLen, axisVec[1] / axisLen];
-    
+
     let scores = [];
     for (const [lId, rId] of pairs) {
         // Find how far the left point and right point are from the center line
@@ -78,13 +181,13 @@ export function calculateFacialSymmetry(landmarks, w, h) {
         const rPt = getPixelCoords(landmarks, rId, w, h);
         const lVec = [lPt[0] - top[0], lPt[1] - top[1]];
         const rVec = [rPt[0] - top[0], rPt[1] - top[1]];
-        
+
         const lProj = (lVec[0] * axisUnit[0]) + (lVec[1] * axisUnit[1]);
         const rProj = (rVec[0] * axisUnit[0]) + (rVec[1] * axisUnit[1]);
-        
+
         const lDist = Math.hypot(lVec[0] - lProj * axisUnit[0], lVec[1] - lProj * axisUnit[1]);
         const rDist = Math.hypot(rVec[0] - rProj * axisUnit[0], rVec[1] - rProj * axisUnit[1]);
-        
+
         // Calculate the percentage difference. 100% means perfectly mirrored!
         const denom = (lDist + rDist) / 2;
         if (denom > 0) {
@@ -92,79 +195,51 @@ export function calculateFacialSymmetry(landmarks, w, h) {
             scores.push(Math.max(0, 1 - diff));
         }
     }
-    
+
     if (scores.length === 0) return 0;
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
-    return Number((mean * 100).toFixed(1));
+    return mean * 100;
 }
 
-// 5. Golden Ratio: Checks if the middle and lower parts of the face are the same height
-export function calculateGoldenRatio(landmarks, w, h) {
-    const p1 = getPixelCoords(landmarks, 168, w, h); // Forehead
-    const p2 = getPixelCoords(landmarks, 2, w, h); // Nose bridge
-    const p3 = getPixelCoords(landmarks, 152, w, h); // Chin
-    
-    const midFace = calculateDistance(p1, p2);
-    const lowerFace = calculateDistance(p2, p3);
-    
-    if (lowerFace === 0) return 0;
-    const ratio = midFace / lowerFace;
-    const deviation = Math.abs(1.0 - ratio); // How far it is from a perfect 1 to 1 match
-    
-    return Number((Math.max(0, 100 * (1 - deviation))).toFixed(1));
+// 22. Eye Match: How close your two eyes are in size
+export function calculateEyeMatch(landmarks, w, h) {
+    const left = dist(landmarks, 33, 133, w, h) * dist(landmarks, 159, 145, w, h);
+    const right = dist(landmarks, 362, 263, w, h) * dist(landmarks, 386, 374, w, h);
+    return 100 * ratio(Math.min(left, right), Math.max(left, right));
 }
 
-// 6. Photo Quality: Checks if the user is too close, too far, or looking away
+// 23. Mouth Level: How many degrees the mouth is off from being parallel to the eyes (0 is perfectly level)
+export function calculateMouthLevel(landmarks, w, h) {
+    const lMouth = getPixelCoords(landmarks, 61, w, h);
+    const rMouth = getPixelCoords(landmarks, 291, w, h);
+    const mouthAngle = (Math.atan2(rMouth[1] - lMouth[1], rMouth[0] - lMouth[0]) * 180) / Math.PI;
+    return Math.abs(mouthAngle - normalizeFaceRotation(landmarks, w, h));
+}
+
+// ---------- PHOTO QUALITY ----------
+
+// Finds out if the head is turned left or right. 0 is straight at the camera, 1 is fully sideways
+export function getHeadTurn(landmarks, w, h) {
+    const left = dist(landmarks, 1, 234, w, h);
+    const right = dist(landmarks, 1, 454, w, h);
+    return ratio(Math.abs(left - right), left + right);
+}
+
+// Checks if the user is too close, too far, or looking away
 export function assessPhotoQuality(landmarks, w, h) {
     const warnings = [];
-    const faceWidth = calculateDistance(
-        getPixelCoords(landmarks, 234, w, h),
-        getPixelCoords(landmarks, 454, w, h)
-    );
-    const faceWidthRatio = faceWidth / w;
-    
+    const faceWidthRatio = dist(landmarks, 234, 454, w, h) / w;
+
+    // Check if they are turning or tilting their head too much (this one matters the most, so it goes first)
+    if (getHeadTurn(landmarks, w, h) > 0.12) warnings.push("Look straight at the camera");
+    if (Math.abs(normalizeFaceRotation(landmarks, w, h)) > 10) warnings.push("Keep your head level");
+
     // Tell them to move closer or further for the most accurate scan
-    if (faceWidthRatio < 0.20) warnings.push("Move closer");
+    if (faceWidthRatio < 0.15) warnings.push("Move closer");
     else if (faceWidthRatio > 0.70) warnings.push("Too close");
-    
+
     // Check if their head is in the middle of the screen
-    const faceCenterX = landmarks[1].x;
-    if (Math.abs(faceCenterX - 0.5) > 0.15) warnings.push("Center face");
-    
-    // Check if they are tilting their head too much
-    const rotation = Math.abs(normalizeFaceRotation(landmarks, w, h));
-    if (rotation > 10) warnings.push("Look straight");
-    
+    if (Math.abs(landmarks[1].x - 0.5) > 0.2) warnings.push("Center your face");
+
     return warnings;
-}
-
-// A complex math function (Error Function) used to calculate Bell-Curve Percentiles
-function erf(x) {
-    const a1 =  0.254829592;
-    const a2 = -0.284496736;
-    const a3 =  1.421413741;
-    const a4 = -1.453152027;
-    const a5 =  1.061405429;
-    const p  =  0.3275911;
-    let sign = (x < 0) ? -1 : 1;
-    x = Math.abs(x);
-    const t = 1.0 / (1.0 + p * x);
-    // Turns a raw score into a smooth percentage
-    const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
-    return sign * y;
-}
-
-// 7. Percentile Calculator: Figures out if you are in the 10th percentile or 99th percentile!
-export function calculatePercentile(metric, value) {
-    const stats = REFERENCE_STATS[metric]; // Grab the average stats
-    if (!stats) return 50; // Default to average
-    
-    // Find how many "Standard Deviations" away from the average they are
-    const zScore = (value - stats.mean) / stats.std;
-    
-    // Use the error function to map that deviation onto a 1-100 percentage
-    const percentile = ((1.0 + erf(zScore / Math.sqrt(2.0))) / 2.0) * 100;
-    
-    // Keep it between 1 and 99, since nobody is in the 0th or 100th percentile
-    return Math.min(99, Math.max(1, Math.round(percentile)));
 }

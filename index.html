@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facet | Advanced Facial Analytics</title>
+    <meta name="description" content="23 face measurements and one overall score, live from your webcam. Nothing gets uploaded.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
 </head>
 <body>
     <div class="video-container">
@@ -19,8 +20,10 @@
             <div class="scan-line"></div>
             <div class="scan-text">ANALYZING...</div>
         </div>
+        <!-- Shows what a measurement means when you tap its card -->
+        <div class="metric-info" id="metric-info" hidden></div>
     </div>
-    
+
     <div class="sidebar">
         <div class="header">
             <h1>Facet</h1>
@@ -28,15 +31,39 @@
                 <span class="dot" id="live-dot"></span> <span id="live-text">LIVE</span>
             </div>
         </div>
+        <!-- Everything in here is filled in by src/main.js -->
         <div class="metrics-container" id="metrics-container">
-            <div class="loading">Waiting for camera...</div>
+            <div class="loading" id="loading">Waiting for camera...</div>
+            <div id="results" hidden>
+                <div class="overall">
+                    <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                        <circle cx="60" cy="60" r="52"></circle>
+                        <circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52" pathLength="100"></circle>
+                    </svg>
+                    <div class="overall-number"><span id="overall-value">0</span><span class="unit">%</span></div>
+                    <div class="overall-text">
+                        <span class="metric-label">Overall</span>
+                        <p id="overall-percentile"></p>
+                        <p>Face shape: <strong id="face-shape"></strong></p>
+                    </div>
+                </div>
+                <p class="strongest" id="strongest" hidden></p>
+                <div id="groups"></div>
+                <p class="fine-print">Just for fun! This compares your measurements to 1,397 other faces. Math can't tell you how good you look.</p>
+            </div>
         </div>
         <div class="controls">
             <button id="scan-btn">START 10s SCAN</button>
+            <div class="small-controls">
+                <button id="photo-btn">USE A PHOTO</button>
+                <button id="hide-btn" aria-pressed="false">HIDE VIDEO</button>
+                <button id="save-btn" disabled>SAVE CARD</button>
+            </div>
+            <input type="file" id="photo-input" accept="image/*" hidden>
             <div id="quality-msg" class="quality-msg">Position face in center</div>
         </div>
     </div>
-    
+
     <script type="module" src="/src/main.js"></script>
 </body>
 </html>
