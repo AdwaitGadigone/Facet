@@ -235,10 +235,6 @@ h1 {
     color: var(--text-secondary);
 }
 
-.overall-text strong {
-    color: var(--text-primary);
-}
-
 .strongest {
     margin-bottom: 14px;
     padding: 10px 14px;
@@ -327,6 +323,56 @@ h1 {
     align-items: center;
     gap: 10px;
     margin-bottom: 4px;
+}
+
+/* The face shape card. The outline goes next to the name, and the matches go below */
+.metric-card.shape-card {
+    display: grid;
+    grid-template-columns: 58px 1fr;
+    gap: 12px 16px;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.shape-icon path {
+    fill: rgba(0, 255, 136, 0.08);
+    stroke: var(--accent-good);
+    stroke-width: 2.5;
+}
+
+.shape-text > * {
+    display: block;
+}
+
+.shape-text strong {
+    margin: 2px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.4rem;
+}
+
+#shape-why {
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.metric-card > .shape-matches {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 12px;
+    align-items: center;
+    font-size: 0.8rem;
+}
+
+.shape-matches .progress-bar {
+    display: block;
+    background: var(--accent-good);
+}
+
+.shape-percent {
+    text-align: right;
+    font-family: 'JetBrains Mono', monospace;
 }
 
 .metric-label {

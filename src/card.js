@@ -1,7 +1,7 @@
 // This file draws the results card you can save as a picture!
 // It only uses the mesh, so your actual face is never in it.
 
-import { GROUPS, OVERALL_STATS, getOverall, getStrongest, getFaceShape, calculatePercentile } from './metrics.js';
+import { GROUPS, OVERALL_STATS, getOverall, getStrongest, getFaceShapes, calculatePercentile } from './metrics.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
@@ -57,7 +57,7 @@ export function drawCard(values, landmarks, size) {
     const sans = 'Inter, sans-serif';
 
     write('Facet', 80, 105, `700 40px ${mono}`, '#ffffff');
-    write(`Face shape: ${getFaceShape(values)}`, WIDTH - 80, 105, `600 32px ${sans}`, '#a0a0a0', 'right');
+    write(`Face shape: ${getFaceShapes(values)[0].name}`, WIDTH - 80, 105, `600 32px ${sans}`, '#a0a0a0', 'right');
     write(`${Math.round(overall)}%`, WIDTH / 2, 800, `700 150px ${mono}`, '#00ff88', 'center');
     write(`Higher than ${calculatePercentile(OVERALL_STATS, overall)}% of faces`, WIDTH / 2, 855, `600 32px ${sans}`, '#a0a0a0', 'center');
 

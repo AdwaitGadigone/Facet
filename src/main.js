@@ -4,7 +4,7 @@ import { inject } from '@vercel/analytics'; // Load Vercel traffic tracking
 inject(); // Start tracking visitors behind the scenes
 
 import { assessPhotoQuality, getHeadTurn } from './analysis.js';
-import { METRICS, GROUPS, OVERALL_STATS, measureFace, getScore, getOverall, getRating, getStrongest, getFaceShape, calculatePercentile } from './metrics.js';
+import { METRICS, GROUPS, OVERALL_STATS, measureFace, getScore, getOverall, getRating, getStrongest, getFaceShapes, FACE_SHAPES, calculatePercentile } from './metrics.js';
 import { getPixelCoords } from './geometry.js';
 import { saveCard } from './card.js';
 
@@ -272,6 +272,33 @@ function getBarPosition(metric, value) {
     return Math.min(100, Math.max(0, ((value - metric.min) / (metric.max - metric.min)) * 100));
 }
 
+// The face shape card works like a measurement, but it draws the outline of the whole face
+const FACE_SHAPE = {
+    key: 'face_shape',
+    label: 'Face Shape',
+    about: 'We compare your forehead, cheekbones, jaw, chin and face length to eight typical shapes. Most faces are a mix of two or three.',
+    lines: [...window.FACEMESH_FACE_OVAL, [54, 284], [234, 454], [172, 397], [149, 378], [10, 152]]
+};
+
+// Draws the little outline of a face shape, made from the same numbers we use to detect it
+function getShapePath(name) {
+    const shape = FACE_SHAPES[name];
+    const height = 68 + shape.face_length * 5;
+    // [how wide, how far down], from the forehead to the chin. The differences are bigger than in real life so you can see them
+    const side = [
+        [13 + shape.forehead_width * 3, 0],
+        [22 + shape.forehead_width * 4, height * 0.16],
+        [27, height * 0.42],
+        [21 + shape.jaw_width * 5, height * (0.76 - shape.jaw_angle * 0.06)], // Sharp jaws have a lower corner
+        [9 + shape.chin_width * 5, height]
+    ];
+    const outline = [...side, ...side.map(([x, y]) => [-x, y]).reverse()];
+    // Curves through the middle of every pair of points, so there are no corners
+    const middle = (a, b) => `${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}`;
+    const curves = outline.map((point, i) => `Q ${point.join(' ')} ${middle(point, outline[(i + 1) % outline.length])}`);
+    return `M ${middle(outline.at(-1), outline[0])} ${curves.join(' ')} Z`;
+}
+
 // Builds all the cards once when the page loads. After that we only change the numbers inside them
 const cards = {};
 const groupBars = {};
@@ -322,12 +349,16 @@ function buildCards() {
         });
         document.getElementById('groups').append(section);
     }
+
+    const shapeCard = document.getElementById('shape-card');
+    shapeCard.addEventListener('click', () => selectMetric(FACE_SHAPE));
+    cards[FACE_SHAPE.key] = { card: shapeCard };
 }
 
 // Highlights one measurement on the face and explains it. Tapping it again turns it off
 function selectMetric(metric) {
     selectedMetric = selectedMetric === metric ? null : metric;
-    METRICS.forEach(({ key }) => cards[key].card.setAttribute('aria-pressed', String(selectedMetric?.key === key)));
+    Object.entries(cards).forEach(([key, { card }]) => card.setAttribute('aria-pressed', String(selectedMetric?.key === key)));
     metricInfo.hidden = !selectedMetric;
     if (selectedMetric) metricInfo.innerHTML = `<strong>${metric.label}</strong> ${metric.about}`;
     redrawPhoto();
@@ -372,7 +403,17 @@ function updateUI(values, warnings) {
     document.getElementById('overall-value').innerText = Math.round(overall);
     document.getElementById('ring-fill').style.strokeDashoffset = 100 - overall;
     document.getElementById('overall-percentile').innerText = `Higher than ${calculatePercentile(OVERALL_STATS, overall)}% of faces`;
-    document.getElementById('face-shape').innerText = getFaceShape(displayData);
+
+    // The face shape, and the three closest matches
+    const shapes = getFaceShapes(displayData);
+    document.getElementById('face-shape').innerText = shapes[0].name;
+    document.getElementById('shape-why').innerText = shapes[0].why;
+    document.getElementById('shape-path').setAttribute('d', getShapePath(shapes[0].name));
+    document.getElementById('shape-matches').innerHTML = shapes.slice(0, 3).map(({ name, percent }) => `
+        <span>${name}</span>
+        <span class="progress-bg"><span class="progress-bar" style="width: ${percent}%"></span></span>
+        <span class="shape-percent">${Math.round(percent)}%</span>
+    `).join('');
 
     // Only show the strongest ones when the scan is done, so they don't flicker
     const strongest = document.getElementById('strongest');

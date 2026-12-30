@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facet | Advanced Facial Analytics</title>
-    <meta name="description" content="23 face measurements and one overall score, live from your webcam. Nothing gets uploaded.">
+    <meta name="description" content="39 face measurements, your face shape and one overall score, live from your webcam. Nothing gets uploaded.">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
@@ -44,10 +44,18 @@
                     <div class="overall-text">
                         <span class="metric-label">Overall</span>
                         <p id="overall-percentile"></p>
-                        <p>Face shape: <strong id="face-shape"></strong></p>
                     </div>
                 </div>
                 <p class="strongest" id="strongest" hidden></p>
+                <button type="button" class="metric-card shape-card" id="shape-card" aria-pressed="false">
+                    <svg class="shape-icon" viewBox="-32 -4 64 84" aria-hidden="true"><path id="shape-path"></path></svg>
+                    <span class="shape-text">
+                        <span class="metric-label">Face shape</span>
+                        <strong id="face-shape"></strong>
+                        <span id="shape-why"></span>
+                    </span>
+                    <span class="shape-matches" id="shape-matches"></span>
+                </button>
                 <div id="groups"></div>
                 <p class="fine-print">Just for fun! This compares your measurements to 1,397 other faces. Math can't tell you how good you look.</p>
             </div>

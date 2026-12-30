@@ -222,6 +222,115 @@ export function calculateMouthLevel(landmarks, w, h) {
     return Math.abs(mouthAngle - normalizeFaceRotation(landmarks, w, h));
 }
 
+// ---------- THE EXTRA ONES ----------
+
+// Helper: the average length of the same line on both sides of the face
+function pairDist(landmarks, [a, b], [c, d], w, h) {
+    return (dist(landmarks, a, b, w, h) + dist(landmarks, c, d, w, h)) / 2;
+}
+
+// Helper: the angle at a corner dot, using dot numbers instead of pixels
+function angleAt(landmarks, a, corner, b, w, h) {
+    return getAngle(getPixelCoords(landmarks, a, w, h), getPixelCoords(landmarks, corner, w, h), getPixelCoords(landmarks, b, w, h));
+}
+
+// 24. Nose Center: How far the nose tip is from the middle of your eyes and chin, as a % of face width (0 is dead center)
+export function calculateNoseCenter(landmarks, w, h) {
+    const lEye = getPixelCoords(landmarks, 133, w, h);
+    const rEye = getPixelCoords(landmarks, 362, w, h);
+    const top = [(lEye[0] + rEye[0]) / 2, (lEye[1] + rEye[1]) / 2];
+    const chin = getPixelCoords(landmarks, 152, w, h);
+    const nose = getPixelCoords(landmarks, 1, w, h);
+    // The "cross product" gives us the distance from a dot to a line
+    const cross = (chin[0] - top[0]) * (nose[1] - top[1]) - (chin[1] - top[1]) * (nose[0] - top[0]);
+    return 100 * ratio(Math.abs(cross) / (calculateDistance(top, chin) || 1), dist(landmarks, 234, 454, w, h));
+}
+
+// 25. Jaw Match: How close the left and right side of the jaw are in length
+export function calculateJawMatch(landmarks, w, h) {
+    const left = dist(landmarks, 172, 152, w, h);
+    const right = dist(landmarks, 397, 152, w, h);
+    return 100 * ratio(Math.min(left, right), Math.max(left, right));
+}
+
+// 26. Brow Level: How many degrees the eyebrows are off from being parallel to the eyes (0 is perfectly level)
+export function calculateBrowLevel(landmarks, w, h) {
+    const lBrow = getPixelCoords(landmarks, 105, w, h);
+    const rBrow = getPixelCoords(landmarks, 334, w, h);
+    const browAngle = (Math.atan2(rBrow[1] - lBrow[1], rBrow[0] - lBrow[0]) * 180) / Math.PI;
+    return Math.abs(browAngle - normalizeFaceRotation(landmarks, w, h));
+}
+
+// 27. Facial Thirds: Forehead to brow, brow to nose, and nose to chin. This checks how even they are
+export function calculateFacialThirds(landmarks, w, h) {
+    const thirds = [dist(landmarks, 10, 9, w, h), dist(landmarks, 9, 2, w, h), dist(landmarks, 2, 152, w, h)];
+    const average = thirds.reduce((a, b) => a + b, 0) / 3;
+    if (average === 0) return 0;
+    const unevenness = thirds.reduce((sum, third) => sum + Math.abs(third - average), 0) / 3 / average;
+    return Math.max(0, 100 * (1 - unevenness));
+}
+
+// 28. Lower Third: How much of the face is below the nose
+export function calculateLowerThird(landmarks, w, h) {
+    return 100 * ratio(dist(landmarks, 2, 152, w, h), dist(landmarks, 10, 152, w, h));
+}
+
+// 29. Face Taper: The jaw compared to the forehead
+export function calculateFaceTaper(landmarks, w, h) {
+    return ratio(dist(landmarks, 172, 397, w, h), dist(landmarks, 54, 284, w, h));
+}
+
+// 30. Eye Size: The width of one eye compared to the width of the face
+export function calculateEyeSize(landmarks, w, h) {
+    return 100 * ratio(getEyeWidth(landmarks, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 31. Brow Length: The eyebrow compared to the eye under it
+export function calculateBrowLength(landmarks, w, h) {
+    return ratio(pairDist(landmarks, [55, 46], [285, 276], w, h), getEyeWidth(landmarks, w, h));
+}
+
+// 32. Eye-Mouth Angle: The "V" you get by connecting both pupils to the middle of the lips
+export function calculateEyeMouthAngle(landmarks, w, h) {
+    return angleAt(landmarks, 468, 13, 473, w, h);
+}
+
+// 33. Nose Length: How much of the face is nose
+export function calculateNoseLength(landmarks, w, h) {
+    return 100 * ratio(dist(landmarks, 168, 2, w, h), dist(landmarks, 10, 152, w, h));
+}
+
+// 34. Eye-Nose Angle: The "V" you get by connecting both outer eye corners to the bottom of the nose
+export function calculateEyeNoseAngle(landmarks, w, h) {
+    return angleAt(landmarks, 33, 2, 263, w, h);
+}
+
+// 35. Philtrum: The space between the nose and the top lip, compared to the whole face
+export function calculatePhiltrum(landmarks, w, h) {
+    return 100 * ratio(dist(landmarks, 2, 0, w, h), dist(landmarks, 10, 152, w, h));
+}
+
+// 36. Lip Fullness: Both lips together compared to the width of the mouth
+export function calculateLipFullness(landmarks, w, h) {
+    // Adding the two lips separately, so an open mouth doesn't count as big lips
+    return ratio(dist(landmarks, 0, 13, w, h) + dist(landmarks, 14, 17, w, h), dist(landmarks, 61, 291, w, h));
+}
+
+// 37. Mouth to Eyes: The mouth compared to the distance between your pupils
+export function calculateMouthToEyes(landmarks, w, h) {
+    return ratio(dist(landmarks, 61, 291, w, h), getInterpupillaryDistance(landmarks, w, h));
+}
+
+// 38. Chin Width: The bottom of the chin compared to the cheekbones
+export function calculateChinWidth(landmarks, w, h) {
+    return ratio(dist(landmarks, 149, 378, w, h), dist(landmarks, 234, 454, w, h));
+}
+
+// 39. Chin Angle: How pointy the bottom of the face is, in degrees
+export function calculateChinAngle(landmarks, w, h) {
+    return angleAt(landmarks, 172, 152, 397, w, h);
+}
+
 // ---------- PHOTO QUALITY ----------
 
 // Finds out if the head is turned left or right. 0 is straight at the camera, 1 is fully sideways

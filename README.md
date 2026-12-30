@@ -1,6 +1,6 @@
 # Facet
 
-Look into your webcam and Facet maps 478 points on your face in real time, takes 23 measurements, and turns them into one overall score. All of it runs in your browser.
+Look into your webcam and Facet maps 478 points on your face in real time, takes 39 measurements, works out your face shape, and turns it all into one overall score. All of it runs in your browser.
 
 **[Try it live](https://chudjs.vercel.app)** · **[Watch the demo](https://www.youtube.com/watch?v=Jv91GEhY3nk)**
 
@@ -14,7 +14,8 @@ The demo video shows an earlier version with 5 measurements.
 
 - **Live face tracking** with Google's MediaPipe Face Mesh, with the measurements drawn right on the video
 - **10 second scan** that uses many frames, so one shaky frame can't throw off your result. Frames where you look away get skipped
-- **Overall score**, plus one for each group and your face shape
+- **Overall score**, plus one for each group
+- **Face shape**, with how close you are to each one: oval, round, square, rectangle, oblong, heart, diamond or triangle
 - **Tap any card** to see that measurement drawn on your face
 - **Use a photo** if you don't have a webcam
 - **Hide video** shows only the mesh
@@ -25,11 +26,11 @@ The demo video shows an earlier version with 5 measurements.
 
 | Group | Measurements |
 | --- | --- |
-| Symmetry | Symmetry, eye match, mouth level |
-| Proportions | Golden ratio, facial fifths, face balance, face length, forehead width |
-| Eyes & brows | Eye tilt, eye shape, eye spacing, pupil spacing, brow height, brow tilt |
-| Nose & midface | Face width (FWHR), midface ratio, nose width, nose shape |
-| Mouth & jaw | Mouth width, lip balance, chin length, jaw width, jaw angle |
+| Symmetry | Symmetry, eye match, mouth level, nose center, jaw match, brow level |
+| Proportions | Golden ratio, facial fifths, face balance, face length, forehead width, facial thirds, lower third, face taper |
+| Eyes & brows | Eye tilt, eye shape, eye spacing, pupil spacing, brow height, brow tilt, eye size, brow length, eye-mouth angle |
+| Nose & midface | Face width (FWHR), midface ratio, nose width, nose shape, nose length, eye-nose angle, philtrum |
+| Mouth & jaw | Mouth width, lip balance, chin length, jaw width, jaw angle, lip fullness, mouth to eyes, chin width, chin angle |
 
 <img src="docs/card.png" width="380" alt="A saved result card with the overall score and a bar for each group">
 
@@ -44,6 +45,10 @@ Each measurement gets a score from 0 to 100. For things like symmetry, more is b
 | 25% | 25% | 20% | 15% | 15% |
 
 The average face scores 80%. LFW is mostly photos of famous men taken in the 2000s, so it doesn't represent everyone. Smiling, your camera's lens and the angle all change the numbers too.
+
+## How the face shape works
+
+Each of the eight shapes has a typical face length, forehead, jaw, chin and jaw angle. A diamond, for example, has a narrow forehead and chin with the cheekbones as the widest part. Facet checks how far you are from each one and shows the three closest as percentages, because most faces are a mix.
 
 ## Run it
 
