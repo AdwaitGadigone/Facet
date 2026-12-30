@@ -617,8 +617,9 @@ button:focus-visible, summary:focus-visible {
     }
 }
 
+/* The scan line keeps moving, because it shows that the scan is running */
 @media (prefers-reduced-motion: reduce) {
-    * {
+    *:not(.scan-line) {
         animation: none !important;
         transition: none !important;
     }
